@@ -1,0 +1,51 @@
+name: Build Microsoft Store MSIX
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Run JS Binary Engine Tests
+        run: node --test tests/toolkit.test.mjs
+
+      - name: Install NPM dependencies
+        run: npm install
+
+      - name: Build Tauri Release Executable (No MSI/NSIS wrapper)
+        run: npx tauri build --bundles none
+
+      - name: Stage MSIX Package
+        shell: pwsh
+        run: |
+          $staging = "$env:GITHUB_WORKSPACE\msix-staging"
+          New-Item -ItemType Directory -Force -Path "$staging\Assets" | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE\src-tauri\target\release\localpack.exe" -Destination "$staging\localpack.exe"
+          Copy-Item "$env:GITHUB_WORKSPACE\src-tauri\windows\AppxManifest.xml" -Destination "$staging\AppxManifest.xml"
+          Copy-Item "$env:GITHUB_WORKSPACE\src-tauri\windows\Assets\*" -Destination "$staging\Assets\"
+
+      - name: Pack MSIX with MakeAppX
+        shell: pwsh
+        run: |
+          $sdkBase = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
+          $latest = Get-ChildItem $sdkBase | Where-Object { $_.Name -match '^\d+\.' } | Sort-Object Name -Descending | Select-Object -First 1
+          $makeappx = Join-Path $latest.FullName "x64\makeappx.exe"
+          & $makeappx pack /d "$env:GITHUB_WORKSPACE\msix-staging" /p "$env:GITHUB_WORKSPACE\localpack-x64.msix" /v /o
+
+      - name: Upload MSIX Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: localpack-msix-x64
+          path: localpack-x64.msix

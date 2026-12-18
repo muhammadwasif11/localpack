@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalPack — Offline Image, HEIC &amp; PDF Toolkit</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <h1>LocalPack</h1>
+      <p>Batch Image Converter, EXIF Privacy Stripper &amp; PDF Toolkit</p>
+    </div>
+    <span class="privacy-pill">100% Offline · Zero Cloud Uploads</span>
+  </header>
+
+  <main class="container">
+    <div class="tabs">
+      <button class="tab-btn active" data-target="tab-convert">1. Image Converter &amp; Image-to-PDF</button>
+      <button class="tab-btn" data-target="tab-exif">2. Lossless EXIF &amp; GPS Stripper</button>
+      <button class="tab-btn" data-target="tab-pdf">3. PDF Merge &amp; Split</button>
+    </div>
+
+    <section id="tab-convert" class="panel active">
+      <div class="card">
+        <label class="dropzone">
+          <strong>Select or drop images</strong> (HEIC, PNG, JPG, WebP, BMP)
+          <input id="img-input" type="file" accept="image/*,.heic,.heif" multiple hidden />
+        </label>
+        <div id="img-list" class="file-list"></div>
+        <div class="controls">
+          <div>
+            <label for="img-format">Target Format</label>
+            <select id="img-format">
+              <option value="image/jpeg">JPG</option>
+              <option value="image/png">PNG</option>
+              <option value="image/webp">WebP</option>
+            </select>
+          </div>
+          <div>
+            <label for="img-quality">Quality (10-100%)</label>
+            <input id="img-quality" type="number" min="10" max="100" value="90" />
+          </div>
+          <div>
+            <label for="img-maxw">Max Width px (0 = original)</label>
+            <input id="img-maxw" type="number" min="0" value="0" />
+          </div>
+          <div>
+            <label for="pdf-page-size">PDF Page Size</label>
+            <select id="pdf-page-size">
+              <option value="letter">US Letter</option>
+              <option value="a4">A4</option>
+              <option value="fit">Fit to Image</option>
+            </select>
+          </div>
+        </div>
+        <button id="btn-convert-imgs" class="btn">Convert Images</button>
+        <button id="btn-imgs-to-pdf" class="btn secondary">Combine into 1 PDF</button>
+        <div id="img-status" class="status"></div>
+      </div>
+    </section>
+
+    <section id="tab-exif" class="panel">
+      <div class="card">
+        <label class="dropzone">
+          <strong>Select JPEG or PNG photos</strong> to inspect &amp; strip EXIF/GPS/IPTC losslessly
+          <input id="exif-input" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden />
+        </label>
+        <div id="exif-list" class="file-list"></div>
+        <div style="margin-top: 1rem;">
+          <button id="btn-strip-exif" class="btn secondary">Strip Metadata Losslessly</button>
+        </div>
+        <div id="exif-status" class="status"></div>
+      </div>
+    </section>
+
+    <section id="tab-pdf" class="panel">
+      <div id="pdf-runtime-notice" class="notice">
+        Browser preview mode: Native PDF Merge &amp; Split uses LocalPack's offline Rust engine inside the Windows desktop app.
+      </div>
+      <div class="card">
+        <h3>Merge Multiple PDFs</h3>
+        <input id="pdf-merge-input" type="file" accept=".pdf,application/pdf" multiple />
+        <div style="margin-top: 0.85rem;">
+          <button id="btn-merge-pdfs" class="btn">Merge PDFs</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Extract Pages from PDF</h3>
+        <div class="controls">
+          <div>
+            <label for="pdf-split-input">Source PDF</label>
+            <input id="pdf-split-input" type="file" accept=".pdf,application/pdf" />
+          </div>
+          <div>
+            <label for="pdf-range-input">Page Ranges (e.g. 1-3, 5)</label>
+            <input id="pdf-range-input" type="text" value="1-2" />
+          </div>
+        </div>
+        <button id="btn-split-pdf" class="btn secondary">Extract Pages</button>
+        <div id="pdf-status" class="status"></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

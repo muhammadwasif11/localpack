@@ -3,6 +3,8 @@ name: Build Microsoft Store MSIX
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - "v*"
 
@@ -10,9 +12,9 @@ jobs:
   build-msix:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
 
@@ -21,31 +23,66 @@ jobs:
       - name: Run JS Binary Engine Tests
         run: node --test tests/toolkit.test.mjs
 
+      - name: Run Rust PDF Engine Unit Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
       - name: Install NPM dependencies
         run: npm install
 
       - name: Build Tauri Release Executable (No MSI/NSIS wrapper)
-        run: npx tauri build --bundles none
+        run: npx tauri build --no-bundle
 
-      - name: Stage MSIX Package
+      - name: Stage, Index (MakePri) & Pack MSIX (MakeAppX)
         shell: pwsh
         run: |
+          $ErrorActionPreference = "Stop"
+
+          $exePath = "$env:GITHUB_WORKSPACE\src-tauri\target\release\localpack.exe"
+          if (-not (Test-Path $exePath)) {
+            throw "Missing release binary at $exePath"
+          }
+
           $staging = "$env:GITHUB_WORKSPACE\msix-staging"
+          if (Test-Path $staging) {
+            Remove-Item -Recurse -Force $staging
+          }
           New-Item -ItemType Directory -Force -Path "$staging\Assets" | Out-Null
-          Copy-Item "$env:GITHUB_WORKSPACE\src-tauri\target\release\localpack.exe" -Destination "$staging\localpack.exe"
+
+          Copy-Item $exePath -Destination "$staging\localpack.exe"
           Copy-Item "$env:GITHUB_WORKSPACE\src-tauri\windows\AppxManifest.xml" -Destination "$staging\AppxManifest.xml"
           Copy-Item "$env:GITHUB_WORKSPACE\src-tauri\windows\Assets\*" -Destination "$staging\Assets\"
 
-      - name: Pack MSIX with MakeAppX
-        shell: pwsh
-        run: |
           $sdkBase = "${env:ProgramFiles(x86)}\Windows Kits\10\bin"
-          $latest = Get-ChildItem $sdkBase | Where-Object { $_.Name -match '^\d+\.' } | Sort-Object Name -Descending | Select-Object -First 1
+          $latest = Get-ChildItem $sdkBase |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' -and (Test-Path (Join-Path $_.FullName "x64\makeappx.exe")) } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+
+          if (-not $latest) {
+            throw "Could not locate Windows SDK x64 tools under $sdkBase"
+          }
+
+          $makepri = Join-Path $latest.FullName "x64\makepri.exe"
           $makeappx = Join-Path $latest.FullName "x64\makeappx.exe"
-          & $makeappx pack /d "$env:GITHUB_WORKSPACE\msix-staging" /p "$env:GITHUB_WORKSPACE\localpack-x64.msix" /v /o
+          $priConfig = "$env:RUNNER_TEMP\priconfig.xml"
+          $msixOut = "$env:GITHUB_WORKSPACE\localpack-x64.msix"
+
+          Write-Host "Using Windows SDK $($latest.Name)"
+          & $makepri createconfig /cf $priConfig /dq en-US /pv 10.0.0 /o
+          if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed with exit code $LASTEXITCODE" }
+
+          & $makepri new /pr $staging /cf $priConfig /mn "$staging\AppxManifest.xml" /of "$staging\resources.pri" /in "WasifTools.LocalPack-OfflineImagePDFToolkit" /o
+          if ($LASTEXITCODE -ne 0) { throw "makepri new failed with exit code $LASTEXITCODE" }
+
+          & $makeappx pack /d $staging /p $msixOut /v /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed with exit code $LASTEXITCODE" }
+
+          $info = Get-Item $msixOut
+          Write-Host "Built $($info.Name) ($($info.Length) bytes)"
 
       - name: Upload MSIX Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: localpack-msix-x64
           path: localpack-x64.msix
+          if-no-files-found: error

@@ -7,7 +7,11 @@ import {
   stripPngMetadata,
 } from "./toolkit_core.js";
 
-const isTauri = Boolean(window.__TAURI_INTERNALS__);
+const tauriInvoke =
+  window.__TAURI__?.core?.invoke ||
+  window.__TAURI_INTERNALS__?.invoke ||
+  null;
+const isTauri = Boolean(tauriInvoke);
 
 function downloadBytes(bytes, filename, mime) {
   const blob = new Blob([bytes], { type: mime });
@@ -180,13 +184,17 @@ document.getElementById("btn-merge-pdfs").addEventListener("click", async () => 
     statusEl.textContent = "Select at least 2 PDF files to merge.";
     return;
   }
-  const b64List = [];
-  for (const f of files) {
-    b64List.push(bytesToBase64(new Uint8Array(await f.arrayBuffer())));
+  try {
+    const b64List = [];
+    for (const f of files) {
+      b64List.push(bytesToBase64(new Uint8Array(await f.arrayBuffer())));
+    }
+    const mergedB64 = await tauriInvoke("merge_pdfs", { pdfsBase64: b64List });
+    downloadBytes(base64ToBytes(mergedB64), "merged-localpack.pdf", "application/pdf");
+    statusEl.textContent = `Merged ${files.length} PDFs cleanly offline.`;
+  } catch (err) {
+    statusEl.textContent = `Error: ${err?.message || err}`;
   }
-  const mergedB64 = await window.__TAURI_INTERNALS__.invoke("merge_pdfs", { pdfsBase64: b64List });
-  downloadBytes(base64ToBytes(mergedB64), "merged-localpack.pdf", "application/pdf");
-  statusEl.textContent = `Merged ${files.length} PDFs cleanly offline.`;
 });
 
 document.getElementById("btn-split-pdf").addEventListener("click", async () => {
@@ -200,10 +208,14 @@ document.getElementById("btn-split-pdf").addEventListener("click", async () => {
     statusEl.textContent = "Select a PDF file to split.";
     return;
   }
-  const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
-  const totalPages = await window.__TAURI_INTERNALS__.invoke("get_pdf_page_count", { pdfBase64: b64 });
-  const pages = parsePageRanges(document.getElementById("pdf-range-input").value, totalPages);
-  const splitB64 = await window.__TAURI_INTERNALS__.invoke("extract_pdf_pages", { pdfBase64: b64, pages });
-  downloadBytes(base64ToBytes(splitB64), `extracted-${file.name}`, "application/pdf");
-  statusEl.textContent = `Extracted ${pages.length} page(s) offline.`;
+  try {
+    const b64 = bytesToBase64(new Uint8Array(await file.arrayBuffer()));
+    const totalPages = await tauriInvoke("get_pdf_page_count", { pdfBase64: b64 });
+    const pages = parsePageRanges(document.getElementById("pdf-range-input").value, totalPages);
+    const splitB64 = await tauriInvoke("extract_pdf_pages", { pdfBase64: b64, pages });
+    downloadBytes(base64ToBytes(splitB64), `extracted-${file.name}`, "application/pdf");
+    statusEl.textContent = `Extracted ${pages.length} page(s) offline.`;
+  } catch (err) {
+    statusEl.textContent = `Error: ${err?.message || err}`;
+  }
 });

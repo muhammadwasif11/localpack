@@ -7,8 +7,10 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "LocalPack — Offline Image & PDF Toolkit",
         "width": 1060,
         "height": 740,

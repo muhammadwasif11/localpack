@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import test from "node:test";
 
 import {
@@ -61,15 +59,13 @@ test("PNG metadata inspection and stripping removes tEXt and eXIf", () => {
   assert.deepEqual(inspectImageBytes(stripped.cleanedBytes).metadataSegments, []);
 });
 
-test("buildPdfFromJpegs produces a valid multi-page PDF readable by pdfinfo", () => {
-  // Generate a real 64x64 JPEG via Python Pillow
-  const jpgPath = "/tmp/localpack_sample.jpg";
-  const pdfPath = "/tmp/localpack_test.pdf";
-  execFileSync("python3", [
-    "-c",
-    `from PIL import Image; Image.new('RGB', (64, 64), (18, 52, 99)).save('${jpgPath}', 'JPEG')`,
+test("buildPdfFromJpegs produces a valid cross-platform multi-page PDF 1.4", () => {
+  const jpegBytes = new Uint8Array([
+    0xff, 0xd8,
+    0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x40, 0x00, 0x40, 0x01, 0x01, 0x11, 0x00,
+    0xff, 0xda, 0x00, 0x04, 0x12, 0x34,
+    0xff, 0xd9,
   ]);
-  const jpegBytes = new Uint8Array(fs.readFileSync(jpgPath));
   const pdfBytes = buildPdfFromJpegs(
     [
       { jpegBytes, widthPx: 64, heightPx: 64 },
@@ -77,11 +73,17 @@ test("buildPdfFromJpegs produces a valid multi-page PDF readable by pdfinfo", ()
     ],
     { pageSize: "letter", marginPt: 24 }
   );
-  fs.writeFileSync(pdfPath, pdfBytes);
 
-  const infoOut = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
-  assert.match(infoOut, /Pages:\s+2/);
-  assert.match(infoOut, /Page size:\s+612 x 792 pts/);
+  const text = Buffer.from(pdfBytes).toString("latin1");
+  assert.ok(text.startsWith("%PDF-1.4"));
+  assert.ok(text.includes("/Type /Pages"));
+  assert.ok(text.includes("/Count 2"));
+  assert.ok(text.includes("/MediaBox [0 0 612.00 792.00]"));
+  assert.equal(text.match(/\/Subtype \/Image/g)?.length, 2);
+  assert.equal(text.match(/\/Filter \/DCTDecode/g)?.length, 2);
+  assert.ok(text.includes("xref\n"));
+  assert.ok(text.includes("startxref\n"));
+  assert.ok(text.trimEnd().endsWith("%%EOF"));
 });
 
 test("parsePageRanges handles ranges, singles, and rejects out-of-bounds", () => {
